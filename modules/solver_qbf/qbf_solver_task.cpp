@@ -33,29 +33,45 @@ QBFSolverTask::QBFSolverTask(parac_handle& handle,
   , m_task(task)
   , m_manager(manager)
   , m_cubeSource(std::move(cubeSource)) {
-  Parser::Quantifier qu{ 0 };
-  const size_t cubeSize = m_cubeSource->cubeSize();
+  // NOTE: m_cubeSource may legitimately be null here. A task received from a
+  // remote node is constructed with a null source (see instance_handle_message
+  // in solver_qbf.cpp) and the real source is only restored afterwards by
+  // deserialization. The cube-source-dependent setup therefore lives in
+  // applyCubeSourceToTask(), which tolerates a null source and is re-run from
+  // serialize() after loading. (Dereferencing m_cubeSource here unconditionally
+  // segfaulted every node that received an offloaded QBF task.)
+  applyCubeSourceToTask();
 
-  if(manager.parser().quantifiers().size() > cubeSize) {
-    qu = manager.parser().quantifiers()[cubeSize];
-  } else {
-    parac_log(PARAC_SOLVER,
-              PARAC_TRACE,
-              "QBF Solver reached limit of quantifier prefix! Task on path {} "
-              "has longer cube "
-              "size ({}+1) than the quantifier prefix ({})!",
-              task.path,
-              cubeSize,
-              manager.parser().quantifiers().size());
-  }
-
-  m_task.assess = GetAssessFunc(qu);
   m_task.work = static_work;
   m_task.free_userdata = static_free_userdata;
   m_task.serialize = static_serialize;
   m_task.userdata = this;
 
   task.state = PARAC_TASK_WORK_AVAILABLE;
+}
+
+void
+QBFSolverTask::applyCubeSourceToTask() {
+  Parser::Quantifier qu{ 0 };
+
+  if(m_cubeSource) {
+    const size_t cubeSize = m_cubeSource->cubeSize();
+
+    if(m_manager.parser().quantifiers().size() > cubeSize) {
+      qu = m_manager.parser().quantifiers()[cubeSize];
+    } else {
+      parac_log(PARAC_SOLVER,
+                PARAC_TRACE,
+                "QBF Solver reached limit of quantifier prefix! Task on path {} "
+                "has longer cube "
+                "size ({}+1) than the quantifier prefix ({})!",
+                m_task.path,
+                cubeSize,
+                m_manager.parser().quantifiers().size());
+    }
+  }
+
+  m_task.assess = GetAssessFunc(qu);
 }
 QBFSolverTask::~QBFSolverTask() {
   std::unique_lock lock(m_terminationMutex);

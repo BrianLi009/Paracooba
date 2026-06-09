@@ -39,6 +39,12 @@ class QBFSolverTask {
   void terminate();
   parac_status serialize_to_msg(parac_message* tgt);
 
+  /// Sets up the cube-source-dependent task fields (the assess function, which
+  /// depends on the quantifier at the cube's depth). Safe to call with a null
+  /// m_cubeSource; it is re-run from serialize() once the source is loaded on a
+  /// receiving node.
+  void applyCubeSourceToTask();
+
   static parac_status static_work(parac_task* task, parac_worker worker);
   static void static_terminate(volatile parac_task* task);
   static parac_status static_free_userdata(parac_task* task);
